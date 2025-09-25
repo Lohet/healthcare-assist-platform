@@ -5,7 +5,7 @@ import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { Star, MapPin, Phone, Calendar, Clock, Search, Stethoscope } from 'lucide-react';
+import { Star, MapPin, Phone, Calendar, Clock, Search, Stethoscope, Navigation } from 'lucide-react';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 
 interface Doctor {
@@ -24,11 +24,46 @@ interface Doctor {
   image?: string;
 }
 
+interface Hospital {
+  id: number;
+  name: string;
+  position: { lat: number; lng: number };
+  specialty: string;
+}
+
+// All available hospitals with coordinates
+const allHospitals: Hospital[] = [
+  { id: 1, name: 'Apollo Hospital', position: { lat: 13.0827, lng: 80.2707 }, specialty: 'Multi-Specialty' },
+  { id: 2, name: 'Fortis Hospital', position: { lat: 13.0569, lng: 80.2425 }, specialty: 'Cardiology' },
+  { id: 3, name: 'MIOT International', position: { lat: 13.0212, lng: 80.1819 }, specialty: 'Orthopedics' },
+  { id: 4, name: 'Sankara Nethralaya', position: { lat: 13.0569, lng: 80.2508 }, specialty: 'Ophthalmology' },
+  { id: 5, name: 'Madras Medical Mission', position: { lat: 13.1067, lng: 80.2756 }, specialty: 'Cardiology' },
+  { id: 6, name: 'Kauvery Hospital', position: { lat: 13.0418, lng: 80.2341 }, specialty: 'Neurology' }
+];
+
+// Helper to calculate distance between two coordinates (Haversine formula)
+function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371; // km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) *
+      Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
 export function DoctorRecommendations() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('');
+  const [showMap, setShowMap] = useState(false);
+  const [selectedHospital, setSelectedHospital] = useState<number | null>(null);
+  const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
 
   const specialties = [
     'Cardiology', 'Neurology', 'Pulmonology', 'Gastroenterology', 
@@ -59,7 +94,7 @@ export function DoctorRecommendations() {
       languages: ['English', 'Spanish'],
       education: 'Harvard Medical School',
       experience: 15,
-      image: 'https://images.unsplash.com/photo-1758691462858-f1286e5daf40?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxtZWRpY2FsJTIwaGVhbHRoY2FyZSUyMGRvY3RvciUyMHBhdGllbnR8ZW58MXx8fHwxNzU4NzA5OTc4fDA&ixlib=rb-4.1.0&q=80&w=1080&utm_source=figma&utm_medium=referral'
+      image: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?w=150&h=150&fit=crop&crop=face'
     },
     {
       id: '2',
@@ -138,6 +173,44 @@ export function DoctorRecommendations() {
     ));
   };
 
+  const getUserLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+          setShowMap(true);
+        },
+        (error) => {
+          console.error("Error getting location:", error);
+          setShowMap(true);
+        }
+      );
+    } else {
+      console.error("Geolocation is not supported by this browser.");
+      setShowMap(true);
+    }
+  };
+
+  // Filter and sort hospitals by distance to user location (within 20km)
+  const filteredHospitals = React.useMemo(() => {
+    if (!userLocation) return [];
+    return allHospitals
+      .map(hospital => ({
+        ...hospital,
+        distance: getDistanceKm(
+          userLocation.lat,
+          userLocation.lng,
+          hospital.position.lat,
+          hospital.position.lng
+        ),
+      }))
+      .filter(hospital => hospital.distance <= 20)
+      .sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+  }, [userLocation, selectedSpecialty]);
+
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
       <Card>
@@ -152,9 +225,117 @@ export function DoctorRecommendations() {
         </CardHeader>
         
         <CardContent className="space-y-6">
+          {/* Hospital Map Section */}
+          <Card>
+            <CardHeader>
+              <div className="flex justify-between items-center">
+                <CardTitle className="flex items-center gap-2">
+                  <MapPin className="h-5 w-5" />
+                  Nearby Specialist Hospitals
+                </CardTitle>
+                <Button 
+                  onClick={getUserLocation} 
+                  variant="outline" 
+                  className="flex items-center gap-2"
+                >
+                  <Navigation className="h-4 w-4" />
+                  Find Hospitals Near Me
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {showMap ? (
+                <div className="space-y-4">
+                  <div className="h-[400px] bg-gray-100 rounded-md flex items-center justify-center border-2 border-dashed border-gray-300">
+                    <div className="text-center">
+                      <MapPin className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                      <p className="text-gray-600 mb-2">Interactive Map View</p>
+                      <p className="text-sm text-gray-500">
+                        Google Maps integration would appear here
+                      </p>
+                      {userLocation && (
+                        <p className="text-xs text-green-600 mt-2">
+                          Location: {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  
+                  {/* Hospital Cards */}
+                  {filteredHospitals.length === 0 ? (
+                    <div className="text-center text-muted-foreground py-8">
+                      <MapPin className="h-8 w-8 mx-auto mb-2" />
+                      <div>No hospitals found within 20km of your location.</div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {filteredHospitals.map((hospital, idx) => (
+                        <Card
+                          key={hospital.id}
+                          className={`cursor-pointer transition-all hover:shadow-md ${
+                            selectedHospital === hospital.id ? 'ring-2 ring-blue-500' : ''
+                          } ${idx === 0 && userLocation ? 'border-2 border-green-500' : ''}`}
+                          onClick={() => setSelectedHospital(hospital.id)}
+                        >
+                          <CardContent className="p-4">
+                            <div className="flex items-start justify-between">
+                              <div>
+                                <h4 className="font-semibold">
+                                  {hospital.name}
+                                  {idx === 0 && userLocation && (
+                                    <span className="ml-2 text-xs text-green-600 font-semibold">
+                                      (Nearest)
+                                    </span>
+                                  )}
+                                </h4>
+                                <p className="text-sm text-muted-foreground">{hospital.specialty}</p>
+                                {userLocation && (
+                                  <p className="text-xs text-muted-foreground">
+                                    Distance: {hospital.distance!.toFixed(2)} km
+                                  </p>
+                                )}
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="mt-2 w-full"
+                                  onClick={(e: React.MouseEvent) => {
+                                    e.stopPropagation();
+                                    if (userLocation) {
+                                      window.open(
+                                        `https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${hospital.position.lat},${hospital.position.lng}&travelmode=driving`,
+                                        '_blank'
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Get Directions
+                                </Button>
+                              </div>
+                              <MapPin className="h-5 w-5 text-blue-500" />
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <MapPin className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                  <p className="text-gray-600 mb-4">Click to view nearby hospitals</p>
+                  <Button onClick={getUserLocation} variant="outline">
+                    <Navigation className="h-4 w-4 mr-2" />
+                    Show Hospital Locations
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Search Filters */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="space-y-2">
-              <label htmlFor="search" className="text-sm">Search</label>
+              <label htmlFor="search" className="text-sm font-medium">Search</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -168,7 +349,7 @@ export function DoctorRecommendations() {
             </div>
             
             <div className="space-y-2">
-              <label className="text-sm">Specialty</label>
+              <label className="text-sm font-medium">Specialty</label>
               <Select value={selectedSpecialty} onValueChange={setSelectedSpecialty}>
                 <SelectTrigger>
                   <SelectValue placeholder="All specialties" />
@@ -183,7 +364,7 @@ export function DoctorRecommendations() {
             </div>
             
             <div className="space-y-2">
-              <label className="text-sm">Location</label>
+              <label className="text-sm font-medium">Location</label>
               <Select value={selectedLocation} onValueChange={setSelectedLocation}>
                 <SelectTrigger>
                   <SelectValue placeholder="All locations" />
@@ -198,7 +379,7 @@ export function DoctorRecommendations() {
             </div>
             
             <div className="space-y-2">
-              <label className="text-sm">Language</label>
+              <label className="text-sm font-medium">Language</label>
               <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
                 <SelectTrigger>
                   <SelectValue placeholder="All languages" />
@@ -222,6 +403,7 @@ export function DoctorRecommendations() {
             </Button>
           </div>
           
+          {/* Doctor Cards */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {filteredDoctors.map((doctor) => (
               <Card key={doctor.id} className="hover:shadow-md transition-shadow">
@@ -229,11 +411,7 @@ export function DoctorRecommendations() {
                   <div className="flex items-start space-x-4">
                     <Avatar className="h-16 w-16">
                       {doctor.image ? (
-                        <ImageWithFallback
-                          src={doctor.image}
-                          alt={doctor.name}
-                          className="h-16 w-16 object-cover"
-                        />
+                        <AvatarImage src={doctor.image} alt={doctor.name} />
                       ) : (
                         <AvatarFallback>
                           {doctor.name.split(' ').map(n => n[0]).join('')}

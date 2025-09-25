@@ -1,265 +1,198 @@
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Label } from './ui/label';
-import { Checkbox } from './ui/checkbox';
-import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
-import { Heart, Brain, Thermometer, Activity, AlertTriangle } from 'lucide-react';
-import { Progress } from './ui/progress';
-
-interface Symptom {
-  id: string;
-  name: string;
-  selected: boolean;
-}
-
-interface PredictionResult {
-  condition: string;
-  confidence: number;
-  description: string;
-  recommendations: string[];
-  urgency: 'low' | 'medium' | 'high';
-  icon: React.ReactNode;
-}
+import { Activity, AlertTriangle, CheckCircle } from 'lucide-react';
 
 export function DiseasePrediction() {
-  const [age, setAge] = useState('');
-  const [symptoms, setSymptoms] = useState<Symptom[]>([
-    { id: '1', name: 'Chest pain', selected: false },
-    { id: '2', name: 'Shortness of breath', selected: false },
-    { id: '3', name: 'Headache', selected: false },
-    { id: '4', name: 'Fever', selected: false },
-    { id: '5', name: 'Nausea', selected: false },
-    { id: '6', name: 'Dizziness', selected: false },
-    { id: '7', name: 'Fatigue', selected: false },
-    { id: '8', name: 'Cough', selected: false },
-    { id: '9', name: 'Joint pain', selected: false },
-    { id: '10', name: 'Abdominal pain', selected: false },
-    { id: '11', name: 'Skin rash', selected: false },
-    { id: '12', name: 'Confusion', selected: false }
-  ]);
-  
-  const [predictions, setPredictions] = useState<PredictionResult[]>([]);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [symptomInput, setSymptomInput] = useState('');
+  const [symptoms, setSymptoms] = useState<string[]>([]);
+  const [apiResult, setApiResult] = useState<any | null>(null);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
-  const toggleSymptom = (symptomId: string) => {
-    setSymptoms(symptoms.map(symptom => 
-      symptom.id === symptomId 
-        ? { ...symptom, selected: !symptom.selected }
-        : symptom
-    ));
+  // Add symptom from input
+  // Common symptoms mapping for user-friendly input
+  const symptomMapping: { [key: string]: string } = {
+    'fever': 'high_fever',
+    'mild fever': 'mild_fever',
+    'cold': 'chills',
+    'sneezing': 'continuous_sneezing',
+    'cough': 'cough',
+    'headache': 'headache',
+    'nausea': 'nausea',
+    'vomiting': 'vomiting',
+    'diarrhea': 'diarrhoea',
+    'constipation': 'constipation',
+    'fatigue': 'fatigue',
+    'weakness': 'lethargy',
+    'joint pain': 'joint_pain',
+    'muscle pain': 'muscle_pain',
+    'chest pain': 'chest_pain',
+    'abdominal pain': 'abdominal_pain',
+    'back pain': 'back_pain',
+    'stomach pain': 'stomach_pain',
+    'skin rash': 'skin_rash',
+    'itching': 'itching',
+    'dizziness': 'dizziness',
+    'anxiety': 'anxiety',
+    'depression': 'depression',
+    'weight loss': 'weight_loss',
+    'weight gain': 'weight_gain'
   };
 
-  const generatePredictions = () => {
-    setIsAnalyzing(true);
+  const addSymptom = () => {
+    const s = symptomInput.trim().toLowerCase();
+    if (s && !symptoms.includes(s)) {
+      // Map user input to model's expected symptom names
+      const mappedSymptom = symptomMapping[s] || s;
+      setSymptoms([...symptoms, mappedSymptom]);
+      setSymptomInput('');
+    }
+  };
+
+  // Remove a symptom
+  const removeSymptom = (symptom: string) => {
+    setSymptoms(symptoms.filter(s => s !== symptom));
+  };
+
+  // API integration: Call backend at /predict
+  const predictWithAPI = async () => {
+    setApiLoading(true);
+    setApiError(null);
+    setApiResult(null);
     
-    // Mock AI analysis based on selected symptoms
-    setTimeout(() => {
-      const selectedSymptoms = symptoms.filter(s => s.selected);
-      const mockPredictions: PredictionResult[] = [];
+    if (symptoms.length === 0) {
+      setApiError("Please add at least one symptom");
+      setApiLoading(false);
+      return;
+    }
+    
+    try {
+      // Try multiple ports in case server is running on different port
+      const ports = [5000, 5001, 8000];
+      let lastError = null;
       
-      // Simple rule-based prediction system (mock)
-      if (selectedSymptoms.some(s => s.name === 'Chest pain')) {
-        mockPredictions.push({
-          condition: 'Angina Pectoris',
-          confidence: 78,
-          description: 'Chest pain caused by reduced blood flow to the heart muscles.',
-          recommendations: [
-            'Immediate medical attention required',
-            'Avoid physical exertion',
-            'Take prescribed nitrates if available'
-          ],
-          urgency: 'high',
-          icon: <Heart className="h-5 w-5 text-red-500" />
-        });
+      for (const port of ports) {
+        try {
+          const resp = await fetch(`http://localhost:${port}/predict`, {
+            method: "POST",
+            headers: { 
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            body: JSON.stringify({ symptoms }),
+          });
+          
+          if (resp.ok) {
+            const data = await resp.json();
+            setApiResult(data);
+            setApiLoading(false);
+            return;
+          } else {
+            lastError = `Server responded with status ${resp.status}`;
+          }
+        } catch (e: any) {
+          lastError = e.message;
+          continue; // Try next port
+        }
       }
       
-      if (selectedSymptoms.some(s => s.name === 'Headache') && selectedSymptoms.some(s => s.name === 'Fever')) {
-        mockPredictions.push({
-          condition: 'Viral Infection',
-          confidence: 65,
-          description: 'Common viral infection causing systemic symptoms.',
-          recommendations: [
-            'Rest and hydration',
-            'Over-the-counter pain relievers',
-            'Monitor temperature'
-          ],
-          urgency: 'medium',
-          icon: <Thermometer className="h-5 w-5 text-orange-500" />
-        });
-      }
+      // If all ports failed
+      throw new Error(`Prediction service unavailable. Last error: ${lastError}`);
       
-      if (selectedSymptoms.some(s => s.name === 'Dizziness') && selectedSymptoms.some(s => s.name === 'Confusion')) {
-        mockPredictions.push({
-          condition: 'Neurological Concern',
-          confidence: 82,
-          description: 'Potential neurological issue requiring evaluation.',
-          recommendations: [
-            'Seek immediate medical evaluation',
-            'Avoid driving or operating machinery',
-            'Have someone accompany you'
-          ],
-          urgency: 'high',
-          icon: <Brain className="h-5 w-5 text-red-500" />
-        });
-      }
-      
-      if (mockPredictions.length === 0) {
-        mockPredictions.push({
-          condition: 'General Malaise',
-          confidence: 45,
-          description: 'Non-specific symptoms that may indicate minor illness.',
-          recommendations: [
-            'Monitor symptoms',
-            'Rest and proper nutrition',
-            'Consult healthcare provider if symptoms persist'
-          ],
-          urgency: 'low',
-          icon: <Activity className="h-5 w-5 text-green-500" />
-        });
-      }
-      
-      setPredictions(mockPredictions);
-      setIsAnalyzing(false);
-    }, 2000);
-  };
-
-  const getUrgencyColor = (urgency: string) => {
-    switch (urgency) {
-      case 'high': return 'text-red-500 bg-red-50';
-      case 'medium': return 'text-orange-500 bg-orange-50';
-      case 'low': return 'text-green-500 bg-green-50';
-      default: return 'text-gray-500 bg-gray-50';
+    } catch (e: any) {
+      setApiError(e.message || "Prediction service unavailable. Please ensure the backend server is running.");
+    } finally {
+      setApiLoading(false);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <div className="space-y-6">
+      <div className="text-center">
+        <h2 className="text-3xl font-bold mb-4">AI Disease Prediction</h2>
+        <p className="text-muted-foreground">
+          Enter your symptoms (as in the dataset) to get an AI-powered diagnosis.
+        </p>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Activity className="h-5 w-5 text-blue-600" />
-            AI Disease Prediction
+            <Activity className="h-5 w-5" />
+            Symptom Entry
           </CardTitle>
-          <p className="text-muted-foreground">
-            Select your symptoms and age for AI-powered health analysis. This is for informational purposes only and should not replace professional medical advice.
-          </p>
         </CardHeader>
-        
         <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="age">Age</Label>
-            <Input
-              id="age"
-              type="number"
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              placeholder="Enter your age"
-              className="w-32"
-            />
-          </div>
-          
-          <div className="space-y-4">
-            <Label>Select Your Symptoms</Label>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {symptoms.map((symptom) => (
-                <div key={symptom.id} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={symptom.id}
-                    checked={symptom.selected}
-                    onCheckedChange={() => toggleSymptom(symptom.id)}
-                  />
-                  <Label
-                    htmlFor={symptom.id}
-                    className="text-sm cursor-pointer"
+          <div>
+            <label className="text-sm font-medium mb-3 block">
+              Enter symptoms (one at a time, as in the dataset columns):
+            </label>
+            <div className="flex gap-2 mb-2">
+              <input
+                type="text"
+                className="border rounded px-2 py-1 flex-1"
+                placeholder="e.g. fever, cold, headache, joint pain"
+                value={symptomInput}
+                onChange={e => setSymptomInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') addSymptom(); }}
+              />
+              <Button onClick={addSymptom} disabled={!symptomInput.trim()}>
+                Add
+              </Button>
+            </div>
+            <div className="text-xs text-muted-foreground mb-2">
+              💡 <strong>Tip:</strong> Use common terms like "fever", "cold", "headache" - they'll be automatically mapped to the correct medical terms.
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {symptoms.map(symptom => (
+                <Badge key={symptom} variant="secondary" className="flex items-center gap-1">
+                  {symptom}
+                  <button
+                    className="ml-1 text-xs text-red-500"
+                    onClick={() => removeSymptom(symptom)}
+                    aria-label="Remove"
                   >
-                    {symptom.name}
-                  </Label>
-                </div>
+                    ×
+                  </button>
+                </Badge>
               ))}
             </div>
           </div>
-          
-          <div className="flex items-center gap-4">
-            <Button 
-              onClick={generatePredictions}
-              disabled={symptoms.filter(s => s.selected).length === 0 || !age || isAnalyzing}
-              className="flex items-center gap-2"
-            >
-              {isAnalyzing ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Activity className="h-4 w-4" />
-                  Analyze Symptoms
-                </>
-              )}
-            </Button>
-            
-            {symptoms.filter(s => s.selected).length > 0 && (
-              <span className="text-sm text-muted-foreground">
-                {symptoms.filter(s => s.selected).length} symptoms selected
-              </span>
-            )}
-          </div>
-          
-          {predictions.length > 0 && (
-            <div className="space-y-4">
-              <h3>Analysis Results</h3>
-              {predictions.map((prediction, index) => (
-                <Card key={index} className="border-l-4 border-l-blue-500">
-                  <CardContent className="pt-4">
-                    <div className="space-y-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-2">
-                          {prediction.icon}
-                          <h4>{prediction.condition}</h4>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge className={getUrgencyColor(prediction.urgency)}>
-                            {prediction.urgency.toUpperCase()} PRIORITY
-                          </Badge>
-                          <Badge variant="outline">
-                            {prediction.confidence}% confidence
-                          </Badge>
-                        </div>
-                      </div>
-                      
-                      <Progress value={prediction.confidence} className="w-full" />
-                      
-                      <p className="text-sm text-muted-foreground">
-                        {prediction.description}
-                      </p>
-                      
-                      <div className="space-y-2">
-                        <h5 className="text-sm">Recommendations:</h5>
-                        <ul className="text-sm space-y-1">
-                          {prediction.recommendations.map((rec, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <span className="text-blue-500 mt-1">•</span>
-                              {rec}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-              
-              <Alert>
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
-                  <strong>Disclaimer:</strong> This AI analysis is for informational purposes only and should not replace professional medical diagnosis. Always consult with a qualified healthcare provider for proper medical evaluation and treatment.
-                </AlertDescription>
-              </Alert>
+
+          <Button
+            onClick={predictWithAPI}
+            disabled={symptoms.length === 0 || apiLoading}
+            className="w-full"
+          >
+            {apiLoading ? "Predicting..." : "Predict Disease (AI)"}
+          </Button>
+
+          {apiResult && (
+            <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded">
+              <strong>Predicted Disease:</strong>{" "}
+              {apiResult.prediction || JSON.stringify(apiResult)}
             </div>
           )}
+          {apiError && (
+            <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded text-red-700">
+              {apiError}
+            </div>
+          )}
+
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mt-4">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium text-yellow-800">Medical Disclaimer</p>
+                <p className="text-yellow-700">
+                  This AI analysis is for informational purposes only and should not replace professional medical advice.
+                  Please consult with a healthcare provider for proper diagnosis and treatment.
+                </p>
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

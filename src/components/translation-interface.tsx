@@ -3,240 +3,188 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Badge } from './ui/badge';
-import { Mic, MicOff, Volume2, Send, Languages } from 'lucide-react';
-import { ScrollArea } from './ui/scroll-area';
-
-interface Message {
-  id: string;
-  text: string;
-  translation: string;
-  sender: 'patient' | 'doctor';
-  timestamp: Date;
-  language: string;
-}
+import { Languages, Volume2, Copy } from 'lucide-react';
 
 export function TranslationInterface() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      text: 'Hello, I have been experiencing chest pain for the past two days.',
-      translation: 'Hola, he estado experimentando dolor en el pecho durante los últimos dos días.',
-      sender: 'patient',
-      timestamp: new Date(Date.now() - 300000),
-      language: 'en-es'
-    },
-    {
-      id: '2',
-      text: 'Can you describe the pain? Is it sharp or dull?',
-      translation: '¿Puedes describir el dolor? ¿Es agudo o sordo?',
-      sender: 'doctor',
-      timestamp: new Date(Date.now() - 240000),
-      language: 'en-es'
-    }
-  ]);
-  
-  const [currentMessage, setCurrentMessage] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
-  const [sourceLanguage, setSourceLanguage] = useState('en');
-  const [targetLanguage, setTargetLanguage] = useState('es');
-  const [userRole, setUserRole] = useState<'patient' | 'doctor'>('patient');
+  const [inputText, setInputText] = useState('');
+  const [translatedText, setTranslatedText] = useState('');
+  const [fromLang, setFromLang] = useState('en');
+  const [toLang, setToLang] = useState('es');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const languages = [
     { code: 'en', name: 'English' },
     { code: 'es', name: 'Spanish' },
     { code: 'fr', name: 'French' },
+    { code: 'de', name: 'German' },
+    { code: 'it', name: 'Italian' },
+    { code: 'pt', name: 'Portuguese' },
+    { code: 'ru', name: 'Russian' },
     { code: 'zh', name: 'Chinese' },
+    { code: 'ja', name: 'Japanese' },
+    { code: 'ko', name: 'Korean' },
     { code: 'ar', name: 'Arabic' },
     { code: 'hi', name: 'Hindi' },
-    { code: 'pt', name: 'Portuguese' },
-    { code: 'ru', name: 'Russian' }
+    { code: 'bn', name: 'Bengali' },
+    { code: 'ta', name: 'Tamil' },
+    { code: 'te', name: 'Telugu' },
   ];
 
-  const medicalTranslations = {
-    'en-es': {
-      'chest pain': 'dolor en el pecho',
-      'headache': 'dolor de cabeza',
-      'fever': 'fiebre',
-      'nausea': 'náuseas',
-      'dizzy': 'mareo',
-      'sharp pain': 'dolor agudo',
-      'dull pain': 'dolor sordo'
-    }
-  };
-
-  const translateText = (text: string): string => {
-    // Mock translation - in a real app, this would use a translation API
-    const langPair = `${sourceLanguage}-${targetLanguage}`;
-    let translated = text;
+  const handleTranslate = async () => {
+    setLoading(true);
+    setError(null);
+    setTranslatedText('');
     
-    // Simple medical term translation
-    if (medicalTranslations[langPair as keyof typeof medicalTranslations]) {
-      const translations = medicalTranslations[langPair as keyof typeof medicalTranslations];
-      Object.entries(translations).forEach(([english, translated_term]) => {
-        translated = translated.replace(new RegExp(english, 'gi'), translated_term);
-      });
+    if (!inputText.trim()) {
+      setError('Please enter text to translate');
+      setLoading(false);
+      return;
     }
     
-    return translated;
-  };
-
-  const handleSendMessage = () => {
-    if (!currentMessage.trim()) return;
-
-    const newMessage: Message = {
-      id: Date.now().toString(),
-      text: currentMessage,
-      translation: translateText(currentMessage),
-      sender: userRole,
-      timestamp: new Date(),
-      language: `${sourceLanguage}-${targetLanguage}`
-    };
-
-    setMessages([...messages, newMessage]);
-    setCurrentMessage('');
-  };
-
-  const toggleRecording = () => {
-    setIsRecording(!isRecording);
-    // Mock voice recording - in a real app, this would use Web Speech API
-    if (!isRecording) {
-      setTimeout(() => {
-        setCurrentMessage('I have been feeling tired and have a headache.');
-        setIsRecording(false);
-      }, 2000);
+    try {
+      // Try multiple ports in case server is running on different port
+      const ports = [5000, 5001, 8000];
+      let lastError = null;
+      
+      for (const port of ports) {
+        try {
+          const resp = await fetch(`http://localhost:${port}/translate`, {
+            method: 'POST',
+            headers: { 
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              text: inputText,
+              src_lang: fromLang,
+              tgt_lang: toLang,
+            }),
+          });
+          
+          if (resp.ok) {
+            const data = await resp.json();
+            setTranslatedText(data.translation || 'No translation available');
+            setLoading(false);
+            return;
+          } else {
+            lastError = `Server responded with status ${resp.status}`;
+          }
+        } catch (e: any) {
+          lastError = e.message;
+          continue; // Try next port
+        }
+      }
+      
+      // If all ports failed
+      throw new Error(`Translation service unavailable. Last error: ${lastError}`);
+      
+    } catch (e: any) {
+      setError(e.message || 'Translation service unavailable. Please ensure the backend server is running.');
+    } finally {
+      setLoading(false);
     }
-  };
-
-  const speakText = (text: string) => {
-    // Mock text-to-speech - in a real app, this would use Web Speech API
-    console.log('Speaking:', text);
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <div className="space-y-6">
+      <div className="text-center">
+        <h2 className="text-3xl font-bold mb-4">Medical Translation</h2>
+        <p className="text-muted-foreground">
+          Translate medical conversations in real-time with specialized terminology support using LibreTranslate API.
+        </p>
+        <div className="flex flex-wrap gap-2 justify-center mt-4">
+          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">Powered by LibreTranslate</span>
+          <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">15+ Languages</span>
+          <span className="text-xs bg-purple-100 text-purple-800 px-2 py-1 rounded">Medical Terminology</span>
+        </div>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Languages className="h-5 w-5 text-blue-600" />
+            <Languages className="h-5 w-5" />
             Real-Time Medical Translation
           </CardTitle>
-          
-          <div className="flex flex-wrap gap-4 mt-4">
-            <div className="flex items-center gap-2">
-              <span>I am:</span>
-              <Select value={userRole} onValueChange={(value: 'patient' | 'doctor') => setUserRole(value)}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="patient">Patient</SelectItem>
-                  <SelectItem value="doctor">Doctor</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              <span>From:</span>
-              <Select value={sourceLanguage} onValueChange={setSourceLanguage}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {languages.map(lang => (
-                    <SelectItem key={lang.code} value={lang.code}>{lang.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              <span>To:</span>
-              <Select value={targetLanguage} onValueChange={setTargetLanguage}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {languages.map(lang => (
-                    <SelectItem key={lang.code} value={lang.code}>{lang.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
         </CardHeader>
-        
-        <CardContent>
-          <ScrollArea className="h-96 w-full border rounded-lg p-4 mb-4">
-            <div className="space-y-4">
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`flex flex-col space-y-2 ${
-                    message.sender === userRole ? 'items-end' : 'items-start'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Badge variant={message.sender === 'doctor' ? 'default' : 'secondary'}>
-                      {message.sender === 'doctor' ? 'Doctor' : 'Patient'}
-                    </Badge>
-                    <span className="text-sm text-muted-foreground">
-                      {message.timestamp.toLocaleTimeString()}
-                    </span>
-                  </div>
-                  
-                  <div
-                    className={`max-w-xs lg:max-w-md px-4 py-2 rounded-lg space-y-2 ${
-                      message.sender === userRole
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-muted'
-                    }`}
-                  >
-                    <p>{message.text}</p>
-                    <div className="border-t border-opacity-20 pt-2">
-                      <p className="text-sm opacity-90 italic">{message.translation}</p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => speakText(message.translation)}
-                      className="h-6 w-6 p-0 hover:bg-black/20"
-                    >
-                      <Volume2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+        <CardContent className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">From</label>
+              <Select value={fromLang} onValueChange={setFromLang}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {languages.map((lang) => (
+                    <SelectItem key={lang.code} value={lang.code}>
+                      {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </ScrollArea>
-          
-          <div className="flex gap-2">
-            <div className="flex-1 flex gap-2">
-              <Input
-                value={currentMessage}
-                onChange={(e) => setCurrentMessage(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-                placeholder="Type your message or use voice input..."
-              />
-              <Button
-                variant={isRecording ? 'destructive' : 'outline'}
-                size="icon"
-                onClick={toggleRecording}
-              >
-                {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              </Button>
+            <div>
+              <label className="text-sm font-medium mb-2 block">To</label>
+              <Select value={toLang} onValueChange={setToLang}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {languages.map((lang) => (
+                    <SelectItem key={lang.code} value={lang.code}>
+                      {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Button onClick={handleSendMessage}>
-              <Send className="h-4 w-4" />
-            </Button>
           </div>
-          
-          {isRecording && (
-            <div className="mt-2 text-sm text-muted-foreground flex items-center gap-2">
-              <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
-              Recording... Speak clearly about your symptoms
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Input Text</label>
+              <textarea
+                className="w-full h-32 p-3 border rounded-md resize-none"
+                placeholder="Enter medical text to translate... (e.g., 'I have a headache and fever')"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+              />
+              <div className="text-xs text-muted-foreground mt-1">
+                💡 <strong>Examples:</strong> "I have chest pain" | "Where does it hurt?" | "Take this medicine twice daily"
+              </div>
+              <div className="flex gap-2 mt-2">
+                <Button size="sm" variant="outline">
+                  <Volume2 className="h-4 w-4 mr-1" />
+                  Listen
+                </Button>
+              </div>
             </div>
-          )}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Translation</label>
+              <div className="w-full h-32 p-3 border rounded-md bg-muted/30">
+                {loading
+                  ? 'Translating...'
+                  : error
+                  ? <span className="text-red-600">{error}</span>
+                  : translatedText || 'Translation will appear here...'}
+              </div>
+              <div className="flex gap-2 mt-2">
+                <Button size="sm" variant="outline">
+                  <Volume2 className="h-4 w-4 mr-1" />
+                  Speak
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(translatedText)}>
+                  <Copy className="h-4 w-4 mr-1" />
+                  Copy
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <Button onClick={handleTranslate} className="w-full" disabled={loading || !inputText}>
+            Translate
+          </Button>
         </CardContent>
       </Card>
     </div>
